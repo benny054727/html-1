@@ -191,10 +191,11 @@ test('fill in: in "change" mode a tap on a blank line or an empty spot writes th
   await page.touchscreen.tap(box.x + box.width * 0.75, box.y + box.height / 2);
   await page.waitForSelector('.ov-edit'); await page.keyboard.type('Benny');
   const st = await page.locator('#stage').boundingBox();
-  await page.touchscreen.tap(st.x + st.width / 2, st.y + st.height * 0.6);   // ends typing
-  await page.touchscreen.tap(st.x + st.width / 2, st.y + st.height * 0.6);   // empty spot: new text
+  // empty spots below the lines (relative to the page: phone screens differ in height)
+  await page.touchscreen.tap(st.x + st.width / 2, st.y + 260);   // ends typing
+  await page.touchscreen.tap(st.x + st.width / 2, st.y + 260);   // empty spot: new text
   await page.waitForSelector('.ov-edit'); await page.keyboard.type('Haifa');
-  await page.touchscreen.tap(st.x + 20, st.y + st.height * 0.8);
+  await page.touchscreen.tap(st.x + 20, st.y + 330);
   const out = await readPdf(page, await download(page));
   for (const w of ['Name', 'City', 'Benny', 'Haifa']) assert(out.text.includes(w), `"${w}" in the file: ` + out.text);
   assert(/_{6}/.test(out.text), 'the blank line itself is kept: ' + out.text);
