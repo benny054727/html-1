@@ -3075,8 +3075,27 @@ checkSession();
 
 /* ---------- App: offline support and installing to the home screen ---------- */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline support unavailable', e)); });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      // an app left open in the background never reloads by itself: look for a new version whenever it comes back
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(e => console.warn('offline support unavailable', e));
+  });
+  // a new version took over while this one is running: offer to switch (the work is saved first)
+  // (the very first install also takes over, but that is not an update)
+  let ranBy = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (ranBy) $('updateBar').hidden = false;
+    ranBy = navigator.serviceWorker.controller;
+  });
 }
+$('updateBtn').onclick = async () => {
+  $('updateBtn').disabled = true;
+  try { finishInline(); await autosave(true); } catch (_) {}
+  location.reload();
+};
+const APP_VERSION = (document.querySelector('script[src*="app.js?v="]')?.getAttribute('src').match(/v=(\d+)/) || [])[1] || '';
+$('appVersion').textContent = APP_VERSION ? 'גרסה ' + APP_VERSION : '';
 let installEvent = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function showInstall(on) { $('installBtn').hidden = !on; $('installMenuBtn').hidden = !on; }
