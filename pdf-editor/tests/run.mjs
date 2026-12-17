@@ -60,7 +60,7 @@ async function load(page, ...files) {
 }
 async function toEditor(page) {
   await page.click('.tab[data-tab="edit"]');
-  await page.waitForSelector('#stage canvas');
+  await page.waitForSelector('#stage canvas.page-bmp');
   await page.waitForTimeout(300);
 }
 async function download(page, { size = 'none', lock = '', secure = false } = {}) {
@@ -202,6 +202,30 @@ test('fill in: in "change" mode a tap on a blank line or an empty spot writes th
   await ctx.close();
 });
 
+test('pages: after moving to another page and back, the page and its text are where they were', async () => {
+  const { ctx, page } = await open();
+  await page.click('#sampleBtn'); await page.waitForSelector('.card canvas');
+  await toEditor(page);
+  const st = await page.locator('#stage').boundingBox();
+  await page.touchscreen.tap(st.x + 150, st.y + 200); await page.waitForSelector('.ov-edit');
+  await page.keyboard.type('שלום עולם');
+  await page.touchscreen.tap(st.x + 150, st.y + 300); await page.waitForTimeout(300);
+  for (const go of ['#edNext', '#edPrev', '#strip button:nth-child(3)', '#strip button:nth-child(1)']) { await page.click(go); await page.waitForTimeout(700); }
+  const s = await page.evaluate(() => {
+    const stage = document.getElementById('stage').getBoundingClientRect(), bmp = document.querySelector('#stage > canvas.page-bmp');
+    const b = bmp && bmp.getBoundingClientRect(), ov = document.querySelector('#stage .ov canvas');
+    return { title: document.getElementById('edTitle').textContent, bmps: document.querySelectorAll('#stage canvas.page-bmp').length,
+      same: !!b && Math.abs(b.x - stage.x) < 1 && Math.abs(b.y - stage.y) < 1 && Math.abs(b.width - stage.width) < 1,
+      ovSmall: !!ov && !ov.classList.contains('page-bmp') && ov.getBoundingClientRect().width < stage.width / 2 };
+  });
+  assert(s.title.startsWith('עמוד 1'), 'back on page 1: ' + s.title);
+  assert(s.bmps === 1 && s.same, 'one page picture, covering the page exactly: ' + JSON.stringify(s));
+  assert(s.ovSmall, 'the added text is still the text, not the page picture: ' + JSON.stringify(s));
+  const out = await readPdf(page, await download(page));
+  assert(/ש ?ל ?ו ?ם/.test(out.text), 'text exported: ' + out.text.slice(0, 200));
+  await ctx.close();
+});
+
 test('redaction: text under a secure black box is gone from the file', async () => {
   const file = await hebrewPdf('<p>Secret account 123456</p><p>Public line</p>', 'secret.pdf');
   const { ctx, page } = await open();
@@ -287,7 +311,7 @@ test('back button: closes the top layer and never leaves the app from the editor
   const { ctx, page } = await open();
   await page.click('#sampleBtn'); await page.waitForSelector('.card canvas'); await page.waitForTimeout(300);
   const back = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(350); };
-  await page.click('.card:nth-child(2) .thumb'); await page.click('#pageSheet [data-act="edit"]'); await page.waitForSelector('#stage canvas');
+  await page.click('.card:nth-child(2) .thumb'); await page.click('#pageSheet [data-act="edit"]'); await page.waitForSelector('#stage canvas.page-bmp');
   await page.click('#downloadBtn'); await page.waitForSelector('#dlSheet[open]');
   await back();
   assert(!(await page.isVisible('#dlSheet[open]')) && await page.isVisible('#editView'), 'back closes the sheet and stays in the editor');
@@ -303,7 +327,7 @@ test('back button: closes the top layer and never leaves the app from the editor
   await back();
   assert(!(await page.isVisible('#selbar')) && await page.isVisible('#tabbar'), 'back ends the selection');
   // into the editor with the tab, out with the tab, then back must not bring the editor back
-  await page.click('.tab[data-tab="edit"]'); await page.waitForSelector('#stage canvas');
+  await page.click('.tab[data-tab="edit"]'); await page.waitForSelector('#stage canvas.page-bmp');
   await page.click('.tab[data-tab="pages"]'); await page.waitForTimeout(400);
   assert(await page.isVisible('#pagesView'), 'pages after the tab');
   await ctx.close();
@@ -312,7 +336,7 @@ test('back button: closes the top layer and never leaves the app from the editor
 test('resume: "continue" returns to the same page, mode and zoom in the editor', async () => {
   const { ctx, page } = await open();
   await page.click('#sampleBtn'); await page.waitForSelector('.card canvas'); await page.waitForTimeout(300);
-  await page.click('.card:nth-child(3) .thumb'); await page.click('#pageSheet [data-act="edit"]'); await page.waitForSelector('#stage canvas');
+  await page.click('.card:nth-child(3) .thumb'); await page.click('#pageSheet [data-act="edit"]'); await page.waitForSelector('#stage canvas.page-bmp');
   await page.click('#edModes [data-mode=erase]');
   await page.click('#zoomIn'); await page.click('#zoomIn'); await page.waitForTimeout(300);
   const zoom = await page.textContent('#zoomLabel');
@@ -323,7 +347,7 @@ test('resume: "continue" returns to the same page, mode and zoom in the editor',
   const meta = await p2.textContent('#resumeMeta');
   assert(meta.includes('בעריכה, עמוד 3'), 'card says where the user was: ' + meta);
   assert((await p2.textContent('#resumeBtn')).includes('המשך עריכה'), 'button says continue editing');
-  await p2.click('#resumeBtn'); await p2.waitForSelector('#stage canvas'); await p2.waitForTimeout(500);
+  await p2.click('#resumeBtn'); await p2.waitForSelector('#stage canvas.page-bmp'); await p2.waitForTimeout(500);
   assert(await p2.isVisible('#editView'), 'back in the editor');
   assert((await p2.textContent('#edTitle')).includes('עמוד 3'), 'same page: ' + await p2.textContent('#edTitle'));
   assert(await p2.getAttribute('#edModes [data-mode=erase]', 'aria-pressed') === 'true', 'same mode (erase)');

@@ -61,7 +61,7 @@ async function drawEditor() {
   const pageChanged = ed.pg !== pg || ed.R !== R;
   Object.assign(ed, { pg, R, items, units: null, base: pg.getViewport({ scale: 1, rotation: R }) });
   computeFit();
-  if (pageChanged) { $('stage').querySelector('canvas')?.remove(); ed.canvas = null; }
+  if (pageChanged) { pageBitmap()?.remove(); ed.canvas = null; }
   layoutEditor();
   ensureFontsFor([p]).then(() => { if (ed.pid === p.id) drawOverlays(); });
   await renderBitmap();
@@ -81,13 +81,15 @@ function layoutEditor() {
   ed.scale = scale;
   const stage = $('stage');
   stage.style.width = ed.vp.width + 'px'; stage.style.height = ed.vp.height + 'px';
-  const c = stage.querySelector('canvas');
+  const c = pageBitmap();
   if (c) { c.style.width = ed.vp.width + 'px'; c.style.height = ed.vp.height + 'px'; }
   $('zoomLabel').textContent = Math.round(ed.zoom * 100) + '%';
   $('zoomOut').disabled = ed.zoom <= ZOOM_MIN + 1e-6;
   $('zoomIn').disabled = ed.zoom >= ZOOM_MAX - 1e-6;
   drawOverlays();
 }
+/* The page itself. Added text and pictures are canvases on the stage too, so never just "the first canvas" */
+const pageBitmap = () => $('stage').querySelector(':scope > canvas.page-bmp');
 async function renderBitmap() {
   const tok = ++ed.renderTok;
   const vp = ed.vp, pg = ed.pg;
@@ -96,13 +98,14 @@ async function renderBitmap() {
   const k = Math.min(dpr, Math.sqrt(14e6 / (vp.width * vp.height)));
   const hi = pg.getViewport({ scale: ed.scale * k, rotation: ed.R });
   const canvas = document.createElement('canvas');
+  canvas.className = 'page-bmp';
   canvas.width = Math.ceil(hi.width); canvas.height = Math.ceil(hi.height);
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   try { await pg.render({ canvasContext: ctx, viewport: hi, annotationMode: FORMS_OFF }).promise; } catch (e) { console.warn(e); return; }
   if (tok !== ed.renderTok || pg !== ed.pg) return;
   canvas.style.width = ed.vp.width + 'px'; canvas.style.height = ed.vp.height + 'px';
-  const old = $('stage').querySelector('canvas');
+  const old = pageBitmap();
   if (old) old.replaceWith(canvas); else $('stage').prepend(canvas);
   ed.canvas = canvas;
 }
