@@ -181,6 +181,27 @@ test('change: one word in a line, even when stored letter by letter', async () =
   await ctx.close();
 });
 
+test('fill in: in "change" mode a tap on a blank line or an empty spot writes there', async () => {
+  const file = await hebrewPdf('<p dir="ltr">Name: ____________________</p><p dir="ltr">City: ....................</p>', 'fill.pdf');
+  const { ctx, page } = await open();
+  await load(page, file); await toEditor(page);
+  await page.click('#edModes [data-mode=edit]'); await page.click('#unitSeg [data-unit="line"]');
+  // even with whole lines selected, the blank line is written on, not replaced
+  const box = await page.locator('.ti[title*="____"]').first().boundingBox();
+  await page.touchscreen.tap(box.x + box.width * 0.75, box.y + box.height / 2);
+  await page.waitForSelector('.ov-edit'); await page.keyboard.type('Benny');
+  const st = await page.locator('#stage').boundingBox();
+  // empty spots below the lines (relative to the page: phone screens differ in height)
+  await page.touchscreen.tap(st.x + st.width / 2, st.y + 260);   // ends typing
+  await page.touchscreen.tap(st.x + st.width / 2, st.y + 260);   // empty spot: new text
+  await page.waitForSelector('.ov-edit'); await page.keyboard.type('Haifa');
+  await page.touchscreen.tap(st.x + 20, st.y + 330);
+  const out = await readPdf(page, await download(page));
+  for (const w of ['Name', 'City', 'Benny', 'Haifa']) assert(out.text.includes(w), `"${w}" in the file: ` + out.text);
+  assert(/_{6}/.test(out.text), 'the blank line itself is kept: ' + out.text);
+  await ctx.close();
+});
+
 test('redaction: text under a secure black box is gone from the file', async () => {
   const file = await hebrewPdf('<p>Secret account 123456</p><p>Public line</p>', 'secret.pdf');
   const { ctx, page } = await open();

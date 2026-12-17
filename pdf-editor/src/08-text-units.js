@@ -220,8 +220,8 @@ $('stage').addEventListener('pointerdown', (e) => {
     ed.draw = { x0: x, y0: y, el, x, y };
     return;
   }
-  // Text and edit modes: a tap acts, a drag scrolls the page
-  startTap(e, ed.mode === 'text' ? 'add' : 'none');
+  // Text and edit modes: a tap on an empty spot adds text there, a drag scrolls the page
+  startTap(e, ed.mode === 'text' || ed.mode === 'edit' ? 'add' : 'none');
 });
 $('stage').addEventListener('pointermove', (e) => {
   if (!pointers.has(e.pointerId)) return;
@@ -260,6 +260,8 @@ function doTap(t, e) {
   const p = edPage(); if (!p) return;
   if (t.kind === 'ti') {
     const u = getUnits().find(x => x.id === t.i);
+    // a blank to fill in (____ or ....) is not text to replace: write on it instead
+    if (u && isFillLine(u.text)) { addTextAt(p, e); return; }
     if (u) replaceUnit(p, u);
     return;
   }
@@ -268,7 +270,12 @@ function doTap(t, e) {
     if (u) { const v = toView(unitBox(u)); addShapeFromView('mark', v.left, v.top, v.left + v.width, v.top + v.height); }
     return;
   }
-  if (t.kind !== 'add') return;
+  if (t.kind === 'add') addTextAt(p, e);
+}
+/* Lines people fill in: underscores, dots or dashes (4 or more in a row), or nothing else */
+const FILL_RUN = /[_.…\-–—]{4,}/, FILL_ONLY = /^[\s_.…\-–—·:]+$/;
+const isFillLine = (s) => FILL_RUN.test(s) || (FILL_ONLY.test(s) && /[_.…\-–—]/.test(s));
+function addTextAt(p, e) {
   const text = $('edText').value.trim() ? $('edText').value : '';
   snapshot();
   const [x, y] = stagePoint(e);
